@@ -41,6 +41,16 @@ function ContactForm() {
   const [errs, setErrs] = useState({});
   const [sending, setSending] = useState(false);
   const [submitErr, setSubmitErr] = useState("");
+  // How soon, and whether insurance is involved: both optional, both go to the CRM and into the email.
+  const [timing, setTiming] = useState("");
+  const [insurance, setInsurance] = useState("Not sure");
+  // Roof photos (up to 8). They go to the CRM after the request itself, made small in the browser first.
+  const [photos, setPhotos] = useState([]);
+  const addPhotos = e => {
+    const picked = Array.from(e.target.files || []).filter(f => /^image\//.test(f.type) || /\.(jpe?g|png|webp|heic|heif)$/i.test(f.name));
+    setPhotos(was => was.concat(picked).slice(0, 8));
+    e.target.value = "";
+  };
   const set = k => e => setVals(v => ({
     ...v,
     [k]: e.target.value
@@ -60,15 +70,22 @@ function ContactForm() {
     // First-touch attribution / CRM (best-effort — never blocks the email).
     try {
       if (window.PursuitAttribution) {
-        window.PursuitAttribution.submit({
+        const sentToCrm = window.PursuitAttribution.submit({
           name: vals.name,
           phone: vals.phone,
           email: vals.email,
           address: vals.address,
           service: vals.service,
           message: vals.message,
-          property_type: type
+          property_type: type,
+          timing: timing,
+          insurance: insurance,
+          photo_count: photos.length
         });
+        // The photos follow once the CRM has the person. Never in the way of the request.
+        if (photos.length && sentToCrm && sentToCrm.then && window.PursuitAttribution.addPhotos) {
+          sentToCrm.then(answer => window.PursuitAttribution.addPhotos(answer, photos)).catch(() => {});
+        }
       }
     } catch (err) {}
 
@@ -93,6 +110,9 @@ function ContactForm() {
           email: vals.email,
           address: vals.address,
           service: vals.service,
+          timing: timing || "Not said",
+          insurance: insurance,
+          photos: photos.length ? photos.length + " added - see them on the customer in the CRM" : "None",
           message: vals.message
         })
       });
@@ -223,6 +243,9 @@ function ContactForm() {
     },
     onClick: () => {
       setSent(false);
+      setTiming("");
+      setInsurance("Not sure");
+      setPhotos([]);
       setVals({
         name: "",
         phone: "",
@@ -281,6 +304,23 @@ function ContactForm() {
     className: type === t ? "is-on" : "",
     onClick: () => setType(t)
   }, t)))), /*#__PURE__*/React.createElement("div", {
+    className: "field"
+  }, /*#__PURE__*/React.createElement("label", null, "How Soon Do You Need It?"), /*#__PURE__*/React.createElement("select", {
+    value: timing,
+    onChange: e => setTiming(e.target.value),
+    "aria-label": "How soon do you need it?"
+  }, /*#__PURE__*/React.createElement("option", {
+    value: ""
+  }, "Select a timeframe\u2026"), /*#__PURE__*/React.createElement("option", null, "As soon as possible"), /*#__PURE__*/React.createElement("option", null, "Within 1-2 weeks"), /*#__PURE__*/React.createElement("option", null, "Within a month"), /*#__PURE__*/React.createElement("option", null, "Just planning / getting quotes"))), /*#__PURE__*/React.createElement("div", {
+    className: "field"
+  }, /*#__PURE__*/React.createElement("label", null, "Insurance Claim?"), /*#__PURE__*/React.createElement("div", {
+    className: "seg"
+  }, ["Yes", "No", "Not sure"].map(t => /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    key: t,
+    className: insurance === t ? "is-on" : "",
+    onClick: () => setInsurance(t)
+  }, t === "Not sure" ? "Unsure" : t)))), /*#__PURE__*/React.createElement("div", {
     className: "field field--full"
   }, /*#__PURE__*/React.createElement("label", null, "Message"), /*#__PURE__*/React.createElement("textarea", {
     value: vals.message,
@@ -290,10 +330,33 @@ function ContactForm() {
   })), /*#__PURE__*/React.createElement("div", {
     className: "field field--full"
   }, /*#__PURE__*/React.createElement("label", null, "Photos (optional)"), /*#__PURE__*/React.createElement("label", {
-    className: "upload"
+    className: "upload",
+    style: {
+      position: "relative"
+    }
   }, /*#__PURE__*/React.createElement(Icon, {
     name: "camera"
-  }), " Drag roof photos here, or click to upload")), /*#__PURE__*/React.createElement("div", {
+  }), " ", photos.length ? (photos.length === 1 ? "1 photo added" : photos.length + " photos added") + (photos.length < 8 ? " - tap to add more" : "") : "Tap to add photos of your roof", /*#__PURE__*/React.createElement("input", {
+    type: "file",
+    accept: "image/*",
+    multiple: true,
+    onChange: addPhotos,
+    "aria-label": "Roof photos",
+    style: {
+      position: "absolute",
+      width: 1,
+      height: 1,
+      opacity: 0,
+      overflow: "hidden"
+    }
+  })), photos.length ? /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "btn btn--ghost btn--sm",
+    style: {
+      marginTop: 8
+    },
+    onClick: () => setPhotos([])
+  }, "Remove photos") : null), /*#__PURE__*/React.createElement("div", {
     className: "field--full"
   }, submitErr && /*#__PURE__*/React.createElement("p", {
     className: "field__err",

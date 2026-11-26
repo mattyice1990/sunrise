@@ -17,6 +17,16 @@ function ContactForm() {
   const [errs, setErrs] = useState({});
   const [sending, setSending] = useState(false);
   const [submitErr, setSubmitErr] = useState("");
+  // How soon, and whether insurance is involved: both optional, both go to the CRM and into the email.
+  const [timing, setTiming] = useState("");
+  const [insurance, setInsurance] = useState("Not sure");
+  // Roof photos (up to 8). They go to the CRM after the request itself, made small in the browser first.
+  const [photos, setPhotos] = useState([]);
+  const addPhotos = (e) => {
+    const picked = Array.from(e.target.files || []).filter((f) => /^image\//.test(f.type) || /\.(jpe?g|png|webp|heic|heif)$/i.test(f.name));
+    setPhotos((was) => was.concat(picked).slice(0, 8));
+    e.target.value = "";
+  };
   const set = (k) => (e) => setVals((v) => ({ ...v, [k]: e.target.value }));
 
   const submit = async (e) => {
@@ -35,11 +45,16 @@ function ContactForm() {
     // First-touch attribution / CRM (best-effort — never blocks the email).
     try {
       if (window.PursuitAttribution) {
-        window.PursuitAttribution.submit({
+        const sentToCrm = window.PursuitAttribution.submit({
           name: vals.name, phone: vals.phone, email: vals.email,
           address: vals.address, service: vals.service,
           message: vals.message, property_type: type,
+          timing: timing, insurance: insurance, photo_count: photos.length,
         });
+        // The photos follow once the CRM has the person. Never in the way of the request.
+        if (photos.length && sentToCrm && sentToCrm.then && window.PursuitAttribution.addPhotos) {
+          sentToCrm.then((answer) => window.PursuitAttribution.addPhotos(answer, photos)).catch(() => {});
+        }
       }
     } catch (err) {}
 
@@ -57,7 +72,10 @@ function ContactForm() {
           from_name: "Sunrise Roofers Website",
           property_type: type,
           name: vals.name, phone: vals.phone, email: vals.email,
-          address: vals.address, service: vals.service, message: vals.message,
+          address: vals.address, service: vals.service,
+          timing: timing || "Not said", insurance: insurance,
+          photos: photos.length ? photos.length + " added - see them on the customer in the CRM" : "None",
+          message: vals.message,
         }),
       });
       const result = await res.json();
@@ -119,7 +137,7 @@ function ContactForm() {
                 <div className="ic"><Icon name="check-c" /></div>
                 <h3>Request Received</h3>
                 <p>Thanks, {vals.name.split(" ")[0] || "there"}! We'll get back to you within a business day to set up your free inspection. If it's leaking right now, don't wait on email &mdash; call or text 520-753-1758.</p>
-                <button className="btn btn--ghost btn--sm" style={{ marginTop: 24 }} onClick={() => { setSent(false); setVals({ name: "", phone: "", email: "", address: "", service: "", message: "" }); }}>Submit Another Request</button>
+                <button className="btn btn--ghost btn--sm" style={{ marginTop: 24 }} onClick={() => { setSent(false); setTiming(""); setInsurance("Not sure"); setPhotos([]); setVals({ name: "", phone: "", email: "", address: "", service: "", message: "" }); }}>Submit Another Request</button>
               </div>
             ) : (
               <form className="form-grid" onSubmit={submit} noValidate>
@@ -150,13 +168,37 @@ function ContactForm() {
                     ))}
                   </div>
                 </div>
+                <div className="field">
+                  <label>How Soon Do You Need It?</label>
+                  <select value={timing} onChange={(e) => setTiming(e.target.value)} aria-label="How soon do you need it?">
+                    <option value="">Select a timeframe…</option>
+                    <option>As soon as possible</option>
+                    <option>Within 1-2 weeks</option>
+                    <option>Within a month</option>
+                    <option>Just planning / getting quotes</option>
+                  </select>
+                </div>
+                <div className="field">
+                  <label>Insurance Claim?</label>
+                  <div className="seg">
+                    {["Yes", "No", "Not sure"].map((t) => (
+                      <button type="button" key={t} className={insurance === t ? "is-on" : ""} onClick={() => setInsurance(t)}>{t === "Not sure" ? "Unsure" : t}</button>
+                    ))}
+                  </div>
+                </div>
                 <div className="field field--full">
                   <label>Message</label>
                   <textarea value={vals.message} onChange={set("message")} placeholder="Tell us what's going on with your roof…" aria-label="Message"></textarea>
                 </div>
                 <div className="field field--full">
                   <label>Photos (optional)</label>
-                  <label className="upload"><Icon name="camera" /> Drag roof photos here, or click to upload</label>
+                  <label className="upload" style={{ position: "relative" }}>
+                    <Icon name="camera" /> {photos.length ? (photos.length === 1 ? "1 photo added" : photos.length + " photos added") + (photos.length < 8 ? " - tap to add more" : "") : "Tap to add photos of your roof"}
+                    <input type="file" accept="image/*" multiple onChange={addPhotos} aria-label="Roof photos" style={{ position: "absolute", width: 1, height: 1, opacity: 0, overflow: "hidden" }} />
+                  </label>
+                  {photos.length ? (
+                    <button type="button" className="btn btn--ghost btn--sm" style={{ marginTop: 8 }} onClick={() => setPhotos([])}>Remove photos</button>
+                  ) : null}
                 </div>
                 <div className="field--full">
                   {submitErr && <p className="field__err" style={{ marginBottom: 12, display: "block" }}>{submitErr}</p>}
